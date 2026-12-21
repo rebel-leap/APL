@@ -1,18 +1,18 @@
 # APL — لغة البرمجة العربية
 
-APL لغة برمجة كلماتها المفتاحية عربية، ويُقبل في كل كلمة مرادف إنجليزي. تهدف إلى أن يكتب المبرمج العربي برنامجه بلغته من أول سطر، ويجد في اللغة نفسها ما يحتاجه من نصوص ورسوم وفيزياء وصوت وذكاء اصطناعي.
+APL لغة برمجة كلماتها المفتاحية عربية، ولكل كلمة مفتاحية مرادف إنجليزي. تهدف إلى أن يكتب المبرمج العربي برنامجه بلغته من أول سطر. وتتضمن مكتبتها القياسية دوالاً للنصوص والرسوم والفيزياء والصوت والذكاء الاصطناعي (القسم 15 من المواصفة).
 
-هذا المستودع **وصف اللغة فقط**: مواصفتها وقواعدها الشكلية. لا يحتوي على المترجم أو المفسّر.
+هذا المستودع **شرح اللغة فقط**: مواصفتها بالعربية والإنجليزية، وقواعدها الشكلية. لا يحتوي على أي كود برمجي.
 
 ## الوثائق
 
 | الوثيقة | العربية | English |
 |---|---|---|
 | المواصفة الكاملة | [docs/ar/spec.md](docs/ar/spec.md) | [docs/en/spec.md](docs/en/spec.md) |
-| القواعد الشكلية (EBNF) | [docs/grammar.ebnf](docs/grammar.ebnf) | الملف نفسه، ومعلقاته بالعربية |
+| القواعد الشكلية (EBNF) | [docs/grammar.ebnf](docs/grammar.ebnf) | الملف نفسه؛ تعليقاته بالعربية |
 | فهرس الوثائق | [docs/ar/README.md](docs/ar/README.md) | [docs/en/README.md](docs/en/README.md) |
 
-**الحالة:** المواصفة بالإصدار 1.0 وهي **مسودة**. أمثلتها البرمجية تُترجم وتعمل بالإخراج نفسه في المترجم والمفسّر، وقد تحققنا من ذلك للنسختين العربية والإنجليزية. أي خلاف بين النسختين يُعد خطأً، والنسخة العربية هي المرجع عند الاختلاف.
+**الحالة:** المواصفة بالإصدار 1.0 وهي **مسودة**. في كل نسخة 34 مثالاً برمجياً، وقد اختبرها مؤلف اللغة على التطبيق المرجعي (المترجم والمفسّر): كل مثال يُترجم ويعطي الإخراج نفسه في الطريقتين. أي خلاف بين النسختين يُعد خطأً، والنسخة العربية هي المرجع عند الاختلاف.
 
 ## مثال
 
@@ -45,7 +45,7 @@ APL is a programming language whose keywords are Arabic words, each with an Engl
 - Full specification (Arabic, the authoritative text): [docs/ar/spec.md](docs/ar/spec.md)
 - Formal grammar: [docs/grammar.ebnf](docs/grammar.ebnf)
 
-Version 1.0 of the specification is a draft. Its code examples were checked against the reference implementation in both languages.
+Version 1.0 of the specification is a draft. Each version has 34 code examples, and the author checked them against the reference implementation: each compiles and gives the same output in both execution modes.
 
 ## الترخيص والشعار
 

@@ -211,7 +211,7 @@ The language is dynamically typed: the type belongs to the value, not to the var
 | boolean | `منطقي` | `صحيح` `خطأ` | |
 | nil | `عدم` | `عدم` | absence of a value |
 | list | `قائمة` | `[1, "أ", [2]]` | ordered, mutable, elements of any type |
-| dictionary | `قاموس` | `{اسم: "سارة", عمر: 12}` | keys are strings; keeps insertion order |
+| dictionary | `قاموس` | `{اسم: "سارة", عمر: 12}` | keys are strings; keeps insertion order (except numeric keys, section 16) |
 | function | `دالة` | `س => س * 2` | first-class value |
 | object | the class name | `جديد قطة()` | |
 | set | — | `مجموعة([1, 2])` | from the standard library |
@@ -421,10 +421,10 @@ Form: `[expression لكل variable في collection إذا condition]`, or with a
 
 ### 6.3 Counting loops
 ```apl
-لكل ي من 1 إلى 5 { اطبع(ي) }               // 1 2 3 4 5 — both ends included
-لكل ي من 10 إلى 0 خطوة -5 { اطبع(ي) }      // 10 5 0
-لكل ي من 3 إلى 1 { اطبع(ي) }               // 3 2 1 — direction is automatic when no step is given
-كرر 3 مرات { اطبع("*") }                    // «مرات» is optional
+لكل ي من 1 إلى 5 { اطبع_سطر(ي) }            // 1 then 2 ... then 5; both ends included
+لكل ي من 10 إلى 0 خطوة -5 { اطبع_سطر(ي) }   // 10 then 5 then 0
+لكل ي من 3 إلى 1 { اطبع_سطر(ي) }            // 3 then 2 then 1; direction is automatic when no step is given
+كرر 3 مرات { اطبع_سطر("*") }                 // «مرات» is optional
 ```
 - `إلى`, `حتى` and `to` in a range loop are equivalent, and the range **includes both ends**.
 - If no step is given it is `1` when the end is greater than or equal to the start, otherwise `-1`.
@@ -436,8 +436,8 @@ Form: `[expression لكل variable في collection إذا condition]`, or with a
 لكل س في [10, 20] { اطبع_سطر(س) }                 // elements
 لكل ف، س في ["أ", "ب"] { اطبع_سطر(ف, س) }         // index and element
 لكل م، ق في {أ: 1, ب: 2} { اطبع_سطر(م, ق) }       // key and value
-لكل ح في "سلام" { اطبع(ح) }                        // characters of a string
-لكل ي في 3 { اطبع(ي) }                              // number n: from 0 to n-1
+لكل ح في "سلام" { اطبع_سطر(ح) }                // characters of a string, one per line
+لكل ي في 3 { اطبع_سطر(ي) }                       // number n: from 0 to n-1
 ```
 With a single variable over a dictionary, the values are the keys. Iterating over `عدم` is an error.
 
@@ -613,7 +613,7 @@ A file's type is known from its extension only.
 من "أدوات.ع" استورد مربع، مكعب
 ```
 - The path is relative to the file that imports it, and the `.ع` extension may be omitted.
-- Each file is included once, even if it is imported several times or if two files import each other.
+- Each file is included once, even if it is imported several times. If two files import each other, the implementation gives a «استيراد دائري» (circular import) warning and does not loop.
 - **Source files are included in full** in this version: all top-level names become available, and the names listed after `استورد` in the second form are documentation of what is used. (With libraries, selective import is real: section 10.4.)
 - `تصدير` (export) before a definition is **accepted and has no effect**.
 - Importing a missing file is a compile error.
@@ -653,7 +653,7 @@ A library is APL code **compiled in advance**, with a list of what it exports. I
 - **A dynamic library**:
   - remains a separate file that must accompany the program when it runs, like dll or so files;
   - if its file is missing at build time, its header `.ر` next to it is enough to know what it contains;
-  - at run time it must contain everything the program imports; otherwise the program stops with a message naming the missing names and the library version.
+  - it must contain everything the program imports; if a name is missing, the program stops with a message naming the missing names and the library version. This is detected at compile time when the library file is available, and at run time otherwise.
   - the command line and the executable look for it next to the program, then next to the executable, then in the run folder.
 - File format: JSON with `format: "apl-library"`, `formatVersion`, `name`, `version`, `exports` and `js`. Newer formats than the implementation supports are rejected with a clear message.
 
@@ -776,7 +776,7 @@ The program is executed from its entry file, line by line from the top, after th
 | Command line `apl` (Node.js) | text, arithmetic, lists, files on disk, input and network; no graphics, sound or interfaces |
 | Executable file (Windows, macOS, Linux) | like the command line, with the program and its files embedded in it |
 
-Calling a function the environment does not support is a run-time error that gives the reason («الواجهات الرسومية تحتاج إلى متصفح» — graphical interfaces need a browser).
+Calling a function the environment does not support is a run-time error that gives the reason («الرسوميات تحتاج إلى متصفح» — graphics need a browser).
 
 ### 14.3 Files
 - In the browser, files are read and written inside the project itself.
@@ -791,7 +791,7 @@ On the command line and in an executable: `0` if the program ends without errors
 
 ### 14.6 Assets
 - An asset is a file the program uses that is not code: an image, a model, a sound, a font, or data. Its type is known from its extension; `نوع_الملف(path)` returns it, and `الامتدادات_المدعومة(type?)` lists the supported extensions.
-- An implementation in the browser must understand:
+- An implementation in the browser should understand:
   - **Images**: PNG, JPEG, GIF, WebP, AVIF, BMP, ICO, SVG, TGA, TIFF, HDR, EXR. High dynamic range images (HDR and EXR) are converted to ordinary colours.
   - **Models**: OBJ, glTF/GLB, FBX, STL, PLY, DAE, 3MF, 3DS.
   - **Sounds**: MP3, WAV, OGG, M4A, AAC, FLAC, Opus.
@@ -810,7 +810,7 @@ The standard library is part of the language: its names are available in every p
 - All of them can be called as methods on values (section 5.6).
 - A variable or function may be defined with the name of a built-in function; the built-in name is then hidden in its scope.
 
-Groups: input and output, types and conversion, mathematics, randomness, text, lists, dictionaries, sets, time and date, timing and control, parallel tasks, files and storage, two- and three-dimensional graphics, the draw and input loop, physics, sound, artificial intelligence, graphical interfaces, and networking.
+Groups: input and output, types and conversion, mathematics, randomness, text, lists, dictionaries, sets, time and date, timing and control, parallel tasks, files and storage, assets and files, two- and three-dimensional graphics, the draw and input loop, physics, sound, artificial intelligence, graphical interfaces, and networking.
 
 The complete list with signatures, descriptions and examples is generated automatically from the reference implementation.
 
