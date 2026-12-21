@@ -1,4 +1,4 @@
-# APL Language Specification
+# Arabic Programmer Language (APL) Specification
 
 **Version:** 1.0 (draft) — matches the reference implementation (the official compiler and interpreter) version 1.0.0
 **Author:** Mohammed Haider — 2026
