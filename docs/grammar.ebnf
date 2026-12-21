@@ -1,0 +1,166 @@
+(* ═══════════════════════════════════════════════════════════════════
+   القواعد الشكلية للغة APL — الإصدار 1.0
+   مأخوذة من المحلل النحوي للتطبيق المرجعي
+   ═══════════════════════════════════════════════════════════════════
+
+   الترميز (ISO 14977 بتصرف):
+     =  تعريف        |  أو        [ ]  اختياري      { }  تكرار صفر مرة أو أكثر
+     ( ) تجميع       "x" رمز حرفي  KW_X  كلمة مفتاحية (انظر spec.md ملحق أ)
+     ctx("x") كلمة سياقية تُطابق بعد التوحيد (spec.md ملحق ب)
+
+   الكلمات المفتاحية تُكتب هنا باسمها الإنجليزي، وكل اسم يقبل مرادفاته العربية:
+     KW_VAR = متغير | دع | var | let          KW_CONST = ثابت | const
+     KW_FUNC = دالة | func | function | def   KW_RETURN = أرجع | return
+     ... والبقية في spec.md ملحق أ.
+
+   NL سطر جديد. «،» تساوي «,» و«؛» تساوي «;» و«؟» تساوي «?».
+*)
+
+(* ───── البرنامج والجمل ───── *)
+program        = { separator } , [ statement , { separator , { separator } , [ statement ] } ] ;
+separator      = NL | ";" ;
+
+statement      = var_decl | func_decl | class_decl | interface_decl | struct_decl
+               | enum_decl | namespace_decl | import_stmt | if_stmt | unless_stmt
+               | while_stmt | until_stmt | for_stmt | repeat_stmt | do_stmt | loop_stmt
+               | switch_stmt | try_stmt | return_stmt | KW_BREAK | KW_CONTINUE
+               | throw_stmt | KW_PASS | defer_stmt | assert_stmt | export_stmt
+               | block_stmt | expression ;
+
+(* الكتلة: أقواس، أو نقطتان تُغلق بـ «نهاية»، أو جملة واحدة على السطر نفسه *)
+body           = brace_block | colon_block | statement ;
+brace_block    = "{" , statements , "}" ;
+colon_block    = ":" , statements ;                (* يتبعها KW_END في الجملة المحيطة *)
+statements     = { separator } , [ statement , { separator , { separator } , [ statement ] } ] ;
+block_stmt     = "{" , statements , "}" ;
+
+(* ───── التعريفات ───── *)
+var_decl       = ( KW_VAR | KW_CONST ) , var_item , { "," , var_item } ;
+var_item       = IDENT , [ "=" , expression ]
+               | "[" , [ IDENT , { "," , IDENT } ] , "]" , "=" , expression ;
+
+func_decl      = KW_FUNC , IDENT , params , body , [ KW_END ] ;
+params         = "(" , [ param , { "," , param } ] , ")" ;
+param          = [ "..." ] , IDENT , [ "=" , assignment ] ;
+
+class_decl     = KW_CLASS , IDENT , [ KW_EXTENDS , IDENT ] , [ implements ] , class_body ;
+interface_decl = ctx("واجهة") , IDENT , [ KW_EXTENDS , IDENT ] , class_body ;
+implements     = ctx("يطبق") , IDENT , { "," , IDENT } ;
+class_body     = "{" , { member } , "}" | ":" , { member } , KW_END ;
+member         = { modifier } , [ KW_FUNC | KW_VAR | KW_CONST ] , member_name ,
+                 ( params , [ body , [ KW_END ] ]          (* بلا جسم = طريقة مجردة *)
+                 | [ "=" , expression ] ) ;
+modifier       = ctx("ساكن") | ctx("خاص") | ctx("عام") | ctx("محمي")
+               | ctx("تجاوز") | ctx("مجرد") | ctx("نهائي") ;
+member_name    = IDENT | KEYWORD ;                 (* الكلمة المفتاحية تُقبل اسماً للعضو *)
+
+struct_decl    = KW_STRUCT , IDENT , ( "{" , fields , "}" | ":" , fields , KW_END ) ;
+fields         = { [ "," ] , IDENT , [ "=" , assignment ] } ;
+
+enum_decl      = KW_ENUM , IDENT , ( "{" , enum_items , "}" | ":" , enum_items , KW_END ) ;
+enum_items     = { [ "," ] , member_name , [ "=" , assignment ] } ;
+
+namespace_decl = KW_NAMESPACE , IDENT , body , [ KW_END ] ;
+
+import_stmt    = KW_IMPORT , STRING
+               | ctx("من") , STRING , KW_IMPORT , IDENT , { "," , IDENT } ;
+export_stmt    = ctx("تصدير") , ( var_decl | func_decl | class_decl | interface_decl
+                                 | struct_decl | enum_decl | namespace_decl ) ;
+
+(* ───── التحكم ───── *)
+(* في شروط هذه الجمل يعني «=» المساواة: cond = expression مع «=» كـ «==» *)
+cond           = expression ;
+
+if_stmt        = KW_IF , cond , body ,
+                 { ( KW_ELIF | KW_ELSE , KW_IF ) , cond , body } ,
+                 [ KW_ELSE , body ] , [ KW_END ] ;
+unless_stmt    = KW_UNLESS , cond , body , [ KW_ELSE , body ] , [ KW_END ] ;
+while_stmt     = KW_WHILE , cond , body , [ KW_END ] ;
+until_stmt     = KW_UNTIL , cond , body , [ KW_END ] ;          (* تتكرر ما دام الشرط خاطئاً *)
+loop_stmt      = ctx("حلقة") , body , [ KW_END ] ;                (* حلقة لانهائية *)
+
+for_stmt       = KW_FOR , [ "(" ] , ( for_in | for_range ) , [ ")" ] , body , [ KW_END ] ;
+for_in         = IDENT , [ "," , IDENT ] , KW_IN , cond ;
+for_range      = IDENT , ctx("من") , cond , range_to , cond , [ range_step , cond ] ;
+range_to       = ctx("إلى") | ctx("to") | KW_UNTIL ;              (* كلها شاملة للطرفين *)
+range_step     = ctx("خطوة") | ctx("بخطوة") | ctx("step") ;
+
+repeat_stmt    = KW_REPEAT , body , KW_UNTIL , cond               (* كرر ... حتى *)
+               | KW_REPEAT , cond , [ ctx("مرات") ] , body , [ KW_END ] ;
+do_stmt        = KW_DO , body , ( KW_WHILE | KW_UNTIL ) , cond ;
+
+switch_stmt    = ( KW_SWITCH | ctx("طابق") | ctx("عندما") ) , cond ,
+                 ( "{" , { case } , "}" | ":" , { case } , KW_END ) ;
+case           = KW_CASE , ( "_" | case_test , { "," , case_test } ) , [ ":" | "=>" ] , case_body
+               | KW_DEFAULT , [ ":" ] , statements ;
+case_test      = ternary , [ range_to , ternary ] ;               (* «حالة 1 إلى 5» نطاق شامل *)
+case_body      = statement | brace_block | statements ;
+
+try_stmt       = KW_TRY , body ,
+                 [ KW_CATCH , [ "(" ] , [ IDENT ] , [ ")" ] , body ] ,
+                 [ KW_FINALLY , body ] , [ KW_END ] ;              (* واحدة منهما على الأقل *)
+
+return_stmt    = KW_RETURN , [ expression ] ;
+throw_stmt     = KW_THROW , expression ;
+defer_stmt     = KW_DEFER , expression ;
+assert_stmt    = KW_ASSERT , expression , [ "," , expression ] ;
+
+(* ───── التعبيرات: من الأدنى أولوية إلى الأعلى ───── *)
+expression     = assignment ;
+assignment     = ternary , [ assign_op , assignment ]               (* الطرف الأيسر اسم أو عضو أو فهرس *)
+               | array_literal , "=" , assignment ;                 (* تفكيك: [أ، ب] = [ب، أ] *)
+assign_op      = "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "**=" ;
+
+ternary        = nullish , [ KW_IF , nullish , KW_ELSE , ternary ]  (* أ إذا ش وإلا ب *)
+               | nullish , "?" , assignment , ":" , assignment ;
+nullish        = or_expr , { "??" , or_expr } ;
+or_expr        = and_expr , { KW_OR , and_expr } ;                  (* أو | || *)
+and_expr       = not_expr , { KW_AND , not_expr } ;                 (* و | && *)
+not_expr       = KW_NOT , not_expr | comparison ;                   (* ليس | ! *)
+comparison     = additive , { comp_op , additive } ;
+comp_op        = "==" | "!=" | "<" | ">" | "<=" | ">=" | KW_IN | KW_NOT , KW_IN
+               | ctx("هو") , [ KW_NOT ] | ctx("ليس_هو") | ctx("مثيل_من") ;
+additive       = term , { ( "+" | "-" ) , term } ;
+term           = unary , { ( "*" | "/" | "%" ) , unary } ;
+unary          = ( "-" | "+" ) , unary | power ;
+power          = postfix , [ ( "**" | "^" ) , unary ] ;             (* من اليمين *)
+
+postfix        = primary , { call | index | slice | member | "++" | "--" } ;
+call           = "(" , [ argument , { "," , argument } ] , ")" ;
+argument       = [ "..." ] , assignment ;
+index          = "[" , assignment , "]" ;
+slice          = "[" , [ assignment ] , ":" , [ assignment ] , "]" ;
+member         = "." , member_name ;
+
+primary        = NUMBER | STRING | TEMPLATE | IDENT
+               | KW_TRUE | KW_FALSE | KW_NIL | KW_THIS | KW_SUPER
+               | new_expr | lambda | "(" , expression , ")"
+               | array_literal | comprehension | dict_literal ;
+new_expr       = KW_NEW , IDENT , { "." , IDENT } , [ call ] ;
+lambda         = IDENT , ( "=>" | "->" ) , lambda_body
+               | "(" , [ param , { "," , param } ] , ")" , ( "=>" | "->" ) , lambda_body
+               | KW_LAMBDA , [ "(" ] , [ param , { "," , param } ] , [ ")" ] , ( "=>" | "->" | ":" ) , lambda_body
+               | KW_FUNC , params , body , [ KW_END ] ;
+lambda_body    = brace_block | assignment ;
+
+array_literal  = "[" , [ argument , { "," , argument } ] , "]" ;
+comprehension  = "[" , assignment , KW_FOR , ( IDENT , [ "," , IDENT ] , KW_IN , nullish
+                                            | IDENT , ctx("من") , cond , range_to , cond , [ range_step , cond ] ) ,
+                 [ KW_IF , nullish ] , "]" ;
+dict_literal   = "{" , [ dict_item , { "," , dict_item } ] , "}" ;
+dict_item      = "..." , assignment
+               | ( IDENT | STRING | NUMBER | KEYWORD | "[" , assignment , "]" ) , ":" , assignment
+               | IDENT ;                                            (* {اسم} = {اسم: اسم} *)
+
+(* ───── الرموز اللغوية (تفاصيلها في spec.md القسم 1) ───── *)
+IDENT          = id_start , { id_part } ;               (* ليس كلمة مفتاحية *)
+id_start       = ? حرف Unicode من الفئة L ? | "_" ;
+id_part        = id_start | ? علامة من الفئة M ? | ? رقم من الفئة Nd ? | "ـ" ;
+NUMBER         = digits , [ ( "." | "٫" ) , digits ] , [ ( "e" | "E" ) , [ "+" | "-" ] , digits ]
+               | "0" , ( "x" | "X" ) , hex_digit , { hex_digit | "_" }
+               | "0" , ( "b" | "B" ) , ( "0" | "1" ) , { "0" | "1" | "_" } ;
+digits         = digit , { digit | "_" } ;
+digit          = "0".."9" | "٠".."٩" | "۰".."۹" ;
+STRING         = '"' , { char } , '"' | "'" , { char } , "'" | "«" , { char } , "»"
+               | '"""' , { any } , '"""' | "'''" , { any } , "'''" ;
+TEMPLATE       = "`" , { char | "${" , expression , "}" } , "`" ;
