@@ -655,7 +655,7 @@ A library is APL code **compiled in advance**, with a list of what it exports. I
   - if its file is missing at build time, its header `.ر` next to it is enough to know what it contains;
   - it must contain everything the program imports; if a name is missing, the program stops with a message naming the missing names and the library version. This is detected at compile time when the library file is available, and at run time otherwise.
   - the command line and the executable look for it next to the program, then next to the executable, then in the run folder.
-- File format: JSON with `format: "apl-library"`, `formatVersion`, `name`, `version`, `exports` and `js`. Newer formats than the implementation supports are rejected with a clear message.
+- File format: APL bytecode (section 10.7). Newer formats than the implementation supports are rejected with a clear message.
 
 ### 10.5 Project file (.مش)
 ```apl-file
@@ -692,7 +692,101 @@ An object is **a single source file after compilation and before linking** with 
   - Structs and enums defined inside a header are compiled as a copy in each object that imports the header, so their identity is not shared between objects.
   - Errors in linked objects do not carry line numbers.
   - Objects are compiled by the compiler only, not by the interpreter; a linked result runs with the same capabilities as libraries.
-- File format: JSON with `format: "apl-object"`, `formatVersion`, `name`, `source`, `apl`, `exports`, `externs` and `js`. Newer formats than the implementation supports are rejected with a clear message. Linking accepts any extension (so the Latin alternative `.aplo` works too).
+- File format: APL bytecode (section 10.7), and so is the library produced by linking. Newer formats than the implementation supports are rejected with a clear message. Linking accepts any extension (so the Latin alternative `.aplo` works too).
+
+### 10.7 APL bytecode (the .مث, .مد and .ك format)
+
+Libraries, objects, and the program embedded in an executable are **binary** files in one format, called APL bytecode. The file contains neither the program's text nor code in another language. It contains **APL instructions**: each instruction has a fixed number followed by its operands in a fixed order, much like Java `.class` files.
+
+**Why:** a file carrying ready-made code in the host language (such as JavaScript) runs as it is, so anyone who edits it can run whatever they like with the program's permissions. Bytecode is verified before it runs: its instructions come only from the known list, its names, strings and operators follow the language's rules, and it then goes through the same checks as source code. So the file cannot carry code in the host language, and the most a tampered file can express is APL instructions.
+
+**Layout** (integers are unsigned LEB128, numbers are 64-bit little-endian floats, text is UTF-8):
+
+| Part | Contents |
+|---|---|
+| Signature | the bytes `41 50 4C 42` (`APLB`) |
+| Format version | one byte, currently `1` |
+| Kind | one byte: 1 static library, 2 dynamic library, 3 object, 4 library linked from objects, 5 program |
+| String table | a count, then each string's byte length and bytes. Every name and string in the file is an index into this table |
+| Metadata | a simple value (nothing, boolean, number, string, list, object): name, entry file, version, APL version |
+| Units | a count, then for each source file (headers included) its path and instruction list |
+| Attachments | a count, then for each imported static library its path and its bytecode as is; in a linked library, the objects in order |
+| Checksum | CRC-32 of everything above, 4 bytes |
+
+**Instruction:** its number, then the line and column (for error messages), then its operands as in the table below. Operand classes: `n` instruction, `n?` instruction or nothing, `L` list of instructions, `L?` list or nothing, `b` boolean, `f` number, `s` free text, `i` name, `i?` name or nothing, `I` list of names, `I?` list of names or nothing, `T` template parts (text or instruction), `P` function parameters (name, default value `n?`, and `b` for a rest parameter), and `{...}` a value from a closed set. Records: `R:pair` key and value, or spread; `R:enum` name and value `n?`; `R:field` name, value `n?` and line; `R:case` tests `L?`, body `L` and line.
+
+**Verification on load** (an implementation should reject the file if any of these fails):
+- The signature and checksum are correct and the format version is supported. A newer one is rejected with a message asking to update APL.
+- Every instruction number is known, every operand has its class, and there is no data after the end.
+- Every name follows the naming rules of section 2, and every closed-set value (operators, declaration kind) is in its set.
+- Lengths stay inside the file, and nesting has a maximum depth.
+- The program then goes through the same checks as source code (section 13), and exports and external references are derived from the instructions, not taken from the file.
+- The old format (JSON carrying ready-made JavaScript) is **rejected** and must be rebuilt from source.
+
+**Limits:** bytecode makes a program harder to read but does not prevent it. Names and strings are kept, so the program's logic can be roughly reconstructed, as Java class files can be decompiled. It is neither encryption nor a signature: it proves the file is a well-formed APL program, not who wrote it.
+
+**Instruction table (version 1):**
+
+| Number | Instruction | Operands in order |
+|---|---|---|
+| 1 | `Array` | els:L |
+| 2 | `Assert` | cond:n, msg:n? |
+| 3 | `Assign` | op:{`=` `+=` `-=` `*=` `/=` `%=` `**=`}, target:n, value:n |
+| 4 | `Binary` | op:{`+` `-` `*` `/` `%` `**` `==` `!=` `<` `>` `<=` `>=` `in` `notin` `is` `isnot` `instanceof` `??`}, l:n, r:n, paren:b |
+| 5 | `Block` | body:L, compound:b |
+| 6 | `Bool` | v:b |
+| 7 | `Break` | — |
+| 8 | `Call` | callee:n, args:L |
+| 9 | `CaseRange` | a:n, b:n |
+| 10 | `ClassDecl` | name:i, base:i?, members:L, impl:I, isIface:b, compound:b |
+| 11 | `ClassProto` | name:i, base:i?, compound:b |
+| 12 | `Comp` | expr:n, vars:I, iter:n, cond:n? |
+| 13 | `Continue` | — |
+| 14 | `Defer` | expr:n |
+| 15 | `DestructAssign` | targets:L, names:I, value:n |
+| 16 | `Dict` | pairs:R:pair |
+| 17 | `DoWhile` | body:L, cond:n, compound:b |
+| 18 | `EnumDecl` | name:i, members:R:enum, compound:b |
+| 19 | `ExprStmt` | expr:n |
+| 20 | `Field` | name:i, init:n?, isStatic:b |
+| 21 | `ForIn` | vars:I, iter:n, body:L, compound:b |
+| 22 | `ForRange` | v:i, from:n, to:n, step:n?, body:L, compound:b |
+| 23 | `FuncDecl` | name:i, params:P, body:L, compound:b |
+| 24 | `FuncProto` | name:i, params:P, compound:b |
+| 25 | `Id` | name:i |
+| 26 | `If` | cond:n, then:L, else:L?, compound:b |
+| 27 | `Import` | path:s, names:I? |
+| 28 | `Index` | obj:n, idx:n |
+| 29 | `Lambda` | params:P, body:L?, expr:n? |
+| 30 | `Logical` | op:{`&&` `\|\|`}, l:n, r:n, paren:b |
+| 31 | `Loop` | body:L, compound:b |
+| 32 | `Member` | obj:n, name:i |
+| 33 | `Method` | name:i, params:P, body:L, isStatic:b, abstract:b |
+| 34 | `NamespaceDecl` | name:i, body:L, compound:b |
+| 35 | `New` | callee:n, args:L |
+| 36 | `Nil` | — |
+| 37 | `Num` | v:f |
+| 38 | `Pass` | — |
+| 39 | `RangeList` | from:n, to:n, step:n? |
+| 40 | `Repeat` | count:n, body:L, compound:b |
+| 41 | `RepeatUntil` | body:L, cond:n, compound:b |
+| 42 | `Return` | value:n? |
+| 43 | `Slice` | obj:n, a:n?, b:n? |
+| 44 | `Spread` | x:n |
+| 45 | `Str` | v:s |
+| 46 | `StructDecl` | name:i, fields:R:field, compound:b |
+| 47 | `Super` | — |
+| 48 | `Switch` | disc:n, cases:R:case, compound:b |
+| 49 | `Ternary` | cond:n, a:n, b:n, paren:b |
+| 50 | `This` | — |
+| 51 | `Throw` | value:n |
+| 52 | `Tpl` | parts:T |
+| 53 | `Try` | body:L, catchVar:i?, catchBody:L?, finallyBody:L?, compound:b |
+| 54 | `Unary` | op:{`-` `+` `!`}, x:n |
+| 55 | `Update` | op:{`++` `--`}, target:n |
+| 56 | `VarDecl` | name:i, init:n?, kind:{`var` `const`}, extern:b |
+| 57 | `VarDestructure` | names:I, init:n, kind:{`var` `const`} |
+| 58 | `While` | cond:n, body:L, compound:b |
 
 ---
 
@@ -774,7 +868,7 @@ The program is executed from its entry file, line by line from the top, after th
 |---|---|
 | Browser (the Kitchen, or a standalone HTML page) | the whole library: graphics, physics, sound, interfaces, network and storage |
 | Command line `apl` (Node.js) | text, arithmetic, lists, files on disk, input and network; no graphics, sound or interfaces |
-| Executable file (Windows, macOS, Linux) | like the command line, with the program and its files embedded in it |
+| Executable file (Windows, macOS, Linux) | like the command line, with the program embedded as bytecode (section 10.7) along with its data files, but not its source text |
 
 Calling a function the environment does not support is a run-time error that gives the reason («الرسوميات تحتاج إلى متصفح» — graphics need a browser).
 
